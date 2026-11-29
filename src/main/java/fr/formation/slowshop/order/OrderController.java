@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.util.Comparator;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/orders")
@@ -36,6 +38,17 @@ public class OrderController {
     public ResponseEntity<Order> create(@Valid @RequestBody OrderRequest request) {
         Order order = orderService.create(request.customerId(), request.items());
         return ResponseEntity.created(URI.create("/api/orders/" + order.id())).body(order);
+    }
+
+    /**
+     * SAIN : toutes les commandes, triees par id, sans pagination.
+     * Attention : la liste grossit avec chaque commande creee (POST /admin/reset pour la vider).
+     */
+    @GetMapping
+    public List<Order> list() {
+        return repository.all().stream()
+                .sorted(Comparator.comparingLong(Order::id))
+                .toList();
     }
 
     /** SAIN : lecture directe en memoire. */
