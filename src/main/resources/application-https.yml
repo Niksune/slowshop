@@ -1,0 +1,16 @@
+# Profil "https" : mvn spring-boot:run -Dspring-boot.run.profiles=https
+# ou : java -jar target/slowshop-1.0.0.jar --spring.profiles.active=https
+#
+# Certificat AUTO-SIGNE pour localhost, fourni avec le projet pour la formation.
+# Ne jamais faire ca en vrai : une cle privee n'a rien a faire dans un depot Git.
+server:
+  port: 8443
+  ssl:
+    enabled: true
+    key-store: classpath:slowshop-localhost.p12
+    key-store-type: PKCS12
+    key-store-password: slowshop
+    key-alias: slowshop
+  # HTTP/2 (negocie via ALPN pendant la poignee de main TLS) : a tester avec enableHttp2 dans Gatling
+  http2:
+    enabled: true

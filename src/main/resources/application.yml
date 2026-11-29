@@ -1,0 +1,98 @@
+server:
+  port: 8080
+  tomcat:
+    # Pool de threads volontairement reduit : la saturation arrive vite et se voit bien.
+    threads:
+      max: 50
+      min-spare: 10
+    # Connexions acceptees au-dela des threads occupes (elles attendent un thread libre)
+    max-connections: 200
+    # File d'attente TCP quand max-connections est atteint ; au-dela : connexions refusees
+    accept-count: 50
+    # Expose tomcat.threads.busy / tomcat.threads.config.max dans /actuator/metrics
+    mbeanregistry:
+      enabled: true
+  servlet:
+    session:
+      # Sessions HTTP (panier) : expirent apres 10 min d'inactivite
+      timeout: 10m
+
+spring:
+  application:
+    name: slowshop
+  mvc:
+    problemdetails:
+      enabled: true
+  servlet:
+    multipart:
+      # Photos des avis produit : 2 Mo max par fichier (au-dela : 413)
+      max-file-size: 2MB
+      max-request-size: 3MB
+  jackson:
+    serialization:
+      indent-output: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,info
+
+# ---------------------------------------------------------------------------
+# Reglages des goulots d'etranglement.
+# Tous (sauf catalog-size) sont modifiables a chaud : PATCH /admin/config
+# ---------------------------------------------------------------------------
+slowshop:
+  # Catalogue genere au demarrage
+  catalog-size: 5000
+
+  # GET /api/products/{id} : cache LRU devant une "base" lente
+  product-db-latency-ms: 300
+  product-cache-size: 100
+  product-cache-ttl-seconds: 60
+
+  # GET /api/products/search : recherche floue CPU-bound (nb de passes sur le catalogue)
+  search-cost-factor: 10
+
+  # POST /api/orders : pool de "connexions BDD" limite
+  order-pool-size: 5
+  order-hold-ms: 150
+  order-pool-timeout-ms: 2000
+
+  # GET /api/orders/{id}/invoice : verrou global (une seule facture a la fois)
+  invoice-generation-ms: 100
+
+  # GET /api/customers/{id}/recommendations : scan complet de toutes les commandes
+  reco-base-ms: 20
+  reco-micros-per-order: 200
+
+  # GET /api/shipping/quote : service tiers a latence "longue traine"
+  shipping-min-ms: 50
+  shipping-max-ms: 120
+  shipping-slow-rate: 0.09
+  shipping-slow-ms: 600
+  shipping-very-slow-rate: 0.01
+  shipping-very-slow-ms: 3000
+  shipping-error-rate: 0.02
+
+  # POST /api/payments : limiteur de debit global (token bucket)
+  payment-rate-per-second: 20
+  payment-burst: 20
+  payment-latency-ms: 80
+
+  # GET /api/reports/sales : allocations memoire massives (pression GC)
+  report-allocation-mb: 10
+
+  # POST /api/tracking : fuite memoire (Ko retenus par evenement, jamais liberes)
+  tracking-leak-kb: 10
+
+  # --- v3 ---------------------------------------------------------------------
+
+  # POST /api/auth/login : cout d'une verification de mot de passe ("hachage").
+  # Aussi paye a CHAQUE requete authentifiee en Basic.
+  login-latency-ms: 50
+  # Duree de vie d'un token Bearer (le passer a 10 pour montrer l'expiration en plein tir)
+  token-ttl-seconds: 900
+
+  # POST /api/products/{id}/reviews : traitement d'un avis (+ 1 ms par 10 Ko de photo)
+  review-processing-ms: 30

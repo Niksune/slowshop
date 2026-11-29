@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>SlowShop – cible Gatling</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+        h1 { margin-bottom: 0; }
+        p.sub { color: #666; margin-top: .3rem; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 2rem; }
+        th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid #ddd; vertical-align: top; }
+        th { background: #f4f4f4; }
+        code { background: #f4f4f4; padding: 1px 4px; border-radius: 3px; }
+        .verb { font-weight: bold; font-family: monospace; }
+    </style>
+</head>
+<body>
+<h1>🐌 SlowShop</h1>
+<p class="sub">Une boutique volontairement pleine de goulots d'étranglement, pour s'entraîner avec Gatling.</p>
+
+<table>
+    <tr><th>Endpoint</th><th>Goulot</th></tr>
+    <tr><td><span class="verb">GET</span> <a href="/api/ping">/api/ping</a></td><td>Aucun – référence</td></tr>
+    <tr><td><span class="verb">GET</span> <a href="/api/products?page=0&size=20">/api/products?page=0&amp;size=20</a></td><td>Aucun – liste paginée</td></tr>
+    <tr><td><span class="verb">GET</span> <a href="/api/products/all">/api/products/all</a></td><td>Payload énorme (~2 Mo)</td></tr>
+    <tr><td><span class="verb">GET</span> <a href="/api/products/42">/api/products/{id}</a></td><td>Cache LRU devant une base lente</td></tr>
+    <tr><td><span class="verb">GET</span> <a href="/api/products/search?q=clavier">/api/products/search?q=clavier</a></td><td>CPU</td></tr>
+    <tr><td><span class="verb">POST</span> /api/orders</td><td>Pool de connexions limité</td></tr>
+    <tr><td><span class="verb">GET</span> /api/orders/{id}</td><td>Aucun</td></tr>
+    <tr><td><span class="verb">GET</span> /api/orders/{id}/invoice</td><td>Verrou global (contention)</td></tr>
+    <tr><td><span class="verb">GET</span> <a href="/api/customers/42/recommendations">/api/customers/{id}/recommendations</a></td><td>Dégradation progressive (scan O(n))</td></tr>
+    <tr><td><span class="verb">GET</span> <a href="/api/shipping/quote?zip=44800&weightKg=2.5">/api/shipping/quote?zip=44800&amp;weightKg=2.5</a></td><td>Tiers à latence « longue traîne » + erreurs</td></tr>
+    <tr><td><span class="verb">POST</span> /api/payments</td><td>Rate limiting (429)</td></tr>
+    <tr><td><span class="verb">GET</span> <a href="/api/reports/sales">/api/reports/sales</a></td><td>Mémoire / GC</td></tr>
+    <tr><td><span class="verb">POST</span> /api/tracking</td><td>Fuite mémoire (endurance)</td></tr>
+</table>
+
+<h2>Protocole HTTP (v3)</h2>
+<p class="sub">Comptes : <code>client1</code> à <code>client100000</code>, mot de passe <code>slowshop</code>.</p>
+<table>
+    <tr><th>Endpoint</th><th>Ce qu'on y apprend</th></tr>
+    <tr><td><span class="verb">POST</span> /api/auth/login <small>(formulaire)</small></td><td>Formulaire <code>username</code> / <code>password</code> → token (≈ 50 ms par login)</td></tr>
+    <tr><td><span class="verb">GET</span> /api/me, /api/me/orders</td><td>En-tête <code>Authorization: Bearer …</code> ou <code>Basic …</code>, sinon 401</td></tr>
+    <tr><td><span class="verb">POST</span> /api/auth/logout</td><td>Révoque le token</td></tr>
+    <tr><td><span class="verb">GET</span> <a href="/api/cart">/api/cart</a>, <span class="verb">POST</span> /api/cart/items, <span class="verb">DELETE</span> /api/cart</td><td>Panier en session : cookie <code>JSESSIONID</code> (+ cookie <code>promo=NOEL10</code> : −10 %)</td></tr>
+    <tr><td><span class="verb">POST</span> /api/cart/checkout</td><td>Cookie de session <b>et</b> token Bearer → commande</td></tr>
+    <tr><td><span class="verb">POST</span> /api/products/{id}/reviews <small>(multipart)</small></td><td>Avis avec photo : <code>rating</code>, <code>comment</code>, <code>photo</code> (jpeg/png, 2 Mo max)</td></tr>
+    <tr><td><span class="verb">GET</span> <a href="/api/products/42/reviews">/api/products/{id}/reviews</a></td><td>Avis d'un produit</td></tr>
+    <tr><td><span class="verb">GET</span> /api/products/{id}/reviews/{reviewId}</td><td>Un avis (URL du <code>Location</code> du POST) : <code>photoBytes</code>, <code>photoContentType</code></td></tr>
+</table>
+<p class="sub">HTTPS : lancer avec le profil <code>https</code> → <code>https://localhost:8443</code> (certificat auto-signé, HTTP/2 activé).</p>
+
+<h2>Magasins (exercices)</h2>
+<p class="sub">Même forme que produits + commandes, sans goulot. 20 magasins au démarrage (ids 1 à 20), remis à zéro à chaque redémarrage.</p>
+<table>
+    <tr><th>Endpoint</th><th>Détails</th></tr>
+    <tr><td><span class="verb">GET</span> <a href="/api/stores">/api/stores</a></td><td>Tous les magasins (sans pagination)</td></tr>
+    <tr><td><span class="verb">GET</span> <a href="/api/stores/7">/api/stores/{id}</a></td><td>Un magasin (404 si inconnu)</td></tr>
+    <tr><td><span class="verb">POST</span> /api/stores</td><td><code>{"name": "…", "city": "…"}</code> → 201 + <code>Location</code> + le magasin avec son id</td></tr>
+</table>
+
+<h2>Pilotage</h2>
+<ul>
+    <li><a href="/admin/stats">/admin/stats</a> – état interne des goulots</li>
+    <li><a href="/admin/config">/admin/config</a> – réglages (modifiables par <code>PATCH</code>)</li>
+    <li><code>POST /admin/reset</code> – remise à zéro entre deux tirs</li>
+    <li><a href="/actuator/metrics/tomcat.threads.busy">/actuator/metrics/tomcat.threads.busy</a> – threads Tomcat occupés</li>
+</ul>
+</body>
+</html>
